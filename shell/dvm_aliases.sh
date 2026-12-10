@@ -23,6 +23,37 @@ else
     _DVM_ALIAS_FILE=""
 fi
 
+# mtime der Datei merken, um Aenderungen (z.B. nach 'dvm update self') beim
+# naechsten Prompt automatisch neu zu laden.
+if [ -n "${_DVM_ALIAS_FILE:-}" ]; then
+    _DVM_ALIAS_MTIME="$(command stat -c %Y "$_DVM_ALIAS_FILE" 2>/dev/null)"
+fi
+
+# Laedt die Alias-Datei neu, sobald sich ihre mtime geaendert hat.
+_dvm_alias_autoreload() {
+    # Exit-Code des letzten Befehls erhalten (fuer Prompts, die $? anzeigen)
+    _dvm_rc=$?
+    if [ -n "${_DVM_ALIAS_FILE:-}" ] && [ -r "$_DVM_ALIAS_FILE" ]; then
+        _dvm_m="$(command stat -c %Y "$_DVM_ALIAS_FILE" 2>/dev/null)"
+        if [ -n "$_dvm_m" ] && [ "$_dvm_m" != "${_DVM_ALIAS_MTIME:-}" ]; then
+            . "$_DVM_ALIAS_FILE"
+            printf 'dvm: Aliase aktualisiert (dhelp für Übersicht)\n' >&2
+        fi
+        unset _dvm_m
+    fi
+    return "$_dvm_rc"
+}
+
+# Hook genau einmal registrieren (re-sourcing darf ihn nicht doppeln).
+if [ -n "${BASH_VERSION:-}" ]; then
+    case "${PROMPT_COMMAND:-}" in
+        *_dvm_alias_autoreload*) ;;
+        *) PROMPT_COMMAND="_dvm_alias_autoreload${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;;
+    esac
+elif [ -n "${ZSH_VERSION:-}" ]; then
+    eval 'autoload -Uz add-zsh-hook 2>/dev/null && add-zsh-hook precmd _dvm_alias_autoreload'
+fi
+
 # ---------------------------------------------------------------------------
 # Compose
 # ---------------------------------------------------------------------------

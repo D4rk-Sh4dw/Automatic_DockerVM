@@ -325,10 +325,10 @@ Interaktiver Container-Browser (optional mit Suchbegriff).
 
 ## 🐚 Shell-Aliase (`dvm shell`)
 
-Die Aliase selbst liegen in `shell/dvm_aliases.sh` im Git-Repo. Der Block (`# >>> dvm aliases >>>`) steht **systemweit** in `/etc/bash.bashrc` und – falls `/etc/zsh` existiert – `/etc/zsh/zshrc` und bindet die Datei über `/etc/dvm/repo_path` ein. Dadurch sind die Aliase für alle Nutzer (auch root) verfügbar und `dvm update self` sorgt automatisch für aktuelle Aliase. Ohne Root-/sudo-Rechte wird der Block ersatzweise in `~/.bashrc` und (falls vorhanden) `~/.zshrc` des aufrufenden Benutzers eingetragen. Eigene Aliase gehören in `~/.dvm_aliases.local`. Einzelne Nutzer können die Aliase mit `export DVM_NO_ALIASES=1` vor dem Block (z.B. am Anfang von `~/.bashrc`) abschalten.
+Die Aliase selbst liegen in `shell/dvm_aliases.sh` im Git-Repo. Der Block (`# >>> dvm aliases >>>`) steht **systemweit** in `/etc/bash.bashrc` und – falls `/etc/zsh` existiert – `/etc/zsh/zshrc` und bindet die Datei über `/etc/dvm/repo_path` ein. Dadurch sind die Aliase für alle Nutzer (auch root) verfügbar und `dvm update self` sorgt automatisch für aktuelle Aliase; laufende interaktive Shells laden die Datei bei geänderter mtime beim nächsten Prompt selbst neu. Ohne Root-/sudo-Rechte wird der Block ersatzweise in `~/.bashrc` und (falls vorhanden) `~/.zshrc` des aufrufenden Benutzers eingetragen. Eigene Aliase gehören in `~/.dvm_aliases.local`. Einzelne Nutzer können die Aliase mit `export DVM_NO_ALIASES=1` vor dem Block (z.B. am Anfang von `~/.bashrc`) abschalten.
 
 ### `dvm shell aliases`
-Installiert bzw. aktualisiert den systemweiten Alias-Block (Option `--quiet` für Cron/Skripte, nutzt dann `sudo -n`).
+Installiert bzw. aktualisiert den systemweiten Alias-Block (Option `--quiet` für Cron/Skripte, nutzt dann `sudo -n`). Ohne `--quiet` (interaktiver Aufruf mit TTY, z.B. durch `dvm update self` im Terminal) darf ggf. nach dem sudo-Passwort gefragt werden; `dvm update self` setzt `--quiet` nur ohne TTY (Cron).
 - **Was passiert:**
   1. Schreibt den Block nach `/etc/bash.bashrc` und – falls `/etc/zsh` existiert – nach `/etc/zsh/zshrc` (Datei wird bei Bedarf angelegt). Als normaler Nutzer wird dafür `sudo` verwendet und ggf. nach dem Passwort gefragt; mit `--quiet` wird `sudo -n` genutzt und bei fehlenden Rechten auf die Benutzer-rc-Dateien ausgewichen.
   2. Ersetzt einen vorhandenen Block in-place (Formatänderungen kommen so an), sonst wird er angehängt.

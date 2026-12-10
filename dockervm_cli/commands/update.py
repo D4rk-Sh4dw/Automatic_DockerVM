@@ -172,13 +172,18 @@ def update_self():
             # Der erste Update-Lauf aus einer alten Version wird durch
             # auto_ensure_alias_block() beim naechsten dvm-Start abgedeckt.
             try:
-                subprocess.run(
-                    [os.path.join(os.path.dirname(python_exe), "dvm"),
-                     "shell", "aliases", "--quiet"],
-                    check=False,
-                )
+                alias_cmd = [
+                    os.path.join(os.path.dirname(python_exe), "dvm"),
+                    "shell", "aliases",
+                ]
+                # Nur ohne TTY (Cron) still arbeiten; interaktiv darf sudo
+                # nach dem Passwort fragen und die Aenderungen anzeigen.
+                if not sys.stdin.isatty():
+                    alias_cmd.append("--quiet")
+                subprocess.run(alias_cmd, check=False)
             except Exception:
                 pass
+            console.print("[dim]Laufende Shells laden die Aliase beim nächsten Prompt automatisch neu. Falls die Aliase noch ganz fehlen: neue Shell öffnen (exec $SHELL).[/dim]")
             console.print("[bold green]Update erfolgreich! Bitte starten Sie das CLI neu.[/bold green]")
         else:
             console.print("[bold red]Fehler bei der Installation des Updates.[/bold red]")

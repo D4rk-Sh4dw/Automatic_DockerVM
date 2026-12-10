@@ -64,7 +64,11 @@ https://github.com/D4rk-Sh4dw/Automatic_DockerVM/blob/main/COMMANDS_DE.md
 systemweit in `/etc/bash.bashrc` und – falls `/etc/zsh` existiert –
 `/etc/zsh/zshrc` ein. Der Block sourct `shell/dvm_aliases.sh` aus dem Git-Repo
 (Pfad über `/etc/dvm/repo_path`), deshalb bringt `dvm update self` die Aliase
-automatisch mit auf den neuesten Stand – eine neue Shell genügt. Dadurch sind
+automatisch mit auf den neuesten Stand – eine neue Shell genügt. Laufende
+interaktive Shells bemerken die geänderte Datei selbst und laden die Aliase beim
+nächsten Prompt automatisch neu (Hinweis „dvm: Aliase aktualisiert“). Beim
+manuellen `dvm update self` im Terminal darf `dvm shell aliases` ggf. nach dem
+sudo-Passwort fragen; in Cron läuft es ohne TTY still weiter. Dadurch sind
 die Aliase auch in einer root-Shell verfügbar. Ohne Root-/sudo-Rechte wird der
 Block ersatzweise nur in `~/.bashrc` und – falls vorhanden – `~/.zshrc` des
 aufrufenden Benutzers eingetragen.
