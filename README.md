@@ -60,11 +60,14 @@ https://github.com/D4rk-Sh4dw/Automatic_DockerVM/blob/main/COMMANDS_DE.md
 
 ## Shell-Aliase
 
-`setup.sh` trägt beim Installieren einen kleinen Block (`# >>> dvm aliases >>>`) in
-`~/.bashrc` und – falls vorhanden – `~/.zshrc` ein. Der Block sourct
-`shell/dvm_aliases.sh` aus dem Git-Repo (Pfad über `/etc/dvm/repo_path`), deshalb
-bringt `dvm update self` die Aliase automatisch mit auf den neuesten Stand – eine
-neue Shell genügt.
+`setup.sh` trägt beim Installieren einen kleinen Block (`# >>> dvm aliases >>>`)
+systemweit in `/etc/bash.bashrc` und – falls `/etc/zsh` existiert –
+`/etc/zsh/zshrc` ein. Der Block sourct `shell/dvm_aliases.sh` aus dem Git-Repo
+(Pfad über `/etc/dvm/repo_path`), deshalb bringt `dvm update self` die Aliase
+automatisch mit auf den neuesten Stand – eine neue Shell genügt. Dadurch sind
+die Aliase auch in einer root-Shell verfügbar. Ohne Root-/sudo-Rechte wird der
+Block ersatzweise nur in `~/.bashrc` und – falls vorhanden – `~/.zshrc` des
+aufrufenden Benutzers eingetragen.
 
 Verfügbar sind u.a. `dcd` / `dcu` / `dcud` / `dcupdate` (Docker Compose), `dps` /
 `dpsa` / `dimg` / `dst` / `dprune` (Docker), `hs` (History durchsuchen), `ds`
@@ -74,9 +77,14 @@ Verfügbar sind u.a. `dcd` / `dcu` / `dcud` / `dcupdate` (Docker Compose), `dps`
 
 *   Eigene Aliase gehören in `~/.dvm_aliases.local` (wird am Ende geladen und von
     dvm nie überschrieben).
-*   Entfernen: `dvm shell aliases-remove` (setzt `~/.config/dvm/aliases_disabled`,
-    damit der Block nicht automatisch wiederkehrt). Wieder aktivieren:
-    `dvm shell aliases`.
+*   Einzelne Nutzer können die Aliase abschalten: `export DVM_NO_ALIASES=1` vor
+    dem Block (z.B. am Anfang von `~/.bashrc`).
+*   Entfernen: `dvm shell aliases-remove` (entfernt den Block systemweit und aus
+    den Benutzer-rc-Dateien und setzt `/etc/dvm/aliases_disabled` sowie
+    `~/.config/dvm/aliases_disabled`, damit der Block nicht automatisch
+    wiederkehrt). Wieder aktivieren: `dvm shell aliases`.
+*   Aktivieren ohne neue Shell: `source /etc/bash.bashrc` bzw.
+    `source /etc/zsh/zshrc`.
 *   Hinweis: `cc` ist nur in interaktiven Shells ein Alias für `clear` und
     überdeckt dort einen eventuell vorhandenen C-Compiler-Alias.
 

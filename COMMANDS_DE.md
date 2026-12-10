@@ -325,18 +325,19 @@ Interaktiver Container-Browser (optional mit Suchbegriff).
 
 ## 🐚 Shell-Aliase (`dvm shell`)
 
-Die Aliase selbst liegen in `shell/dvm_aliases.sh` im Git-Repo. In `~/.bashrc` und (falls vorhanden) `~/.zshrc` steht nur ein Block (`# >>> dvm aliases >>>`), der die Datei über `/etc/dvm/repo_path` einbindet. Dadurch sorgt `dvm update self` automatisch für aktuelle Aliase. Eigene Aliase gehören in `~/.dvm_aliases.local`.
+Die Aliase selbst liegen in `shell/dvm_aliases.sh` im Git-Repo. Der Block (`# >>> dvm aliases >>>`) steht **systemweit** in `/etc/bash.bashrc` und – falls `/etc/zsh` existiert – `/etc/zsh/zshrc` und bindet die Datei über `/etc/dvm/repo_path` ein. Dadurch sind die Aliase für alle Nutzer (auch root) verfügbar und `dvm update self` sorgt automatisch für aktuelle Aliase. Ohne Root-/sudo-Rechte wird der Block ersatzweise in `~/.bashrc` und (falls vorhanden) `~/.zshrc` des aufrufenden Benutzers eingetragen. Eigene Aliase gehören in `~/.dvm_aliases.local`. Einzelne Nutzer können die Aliase mit `export DVM_NO_ALIASES=1` vor dem Block (z.B. am Anfang von `~/.bashrc`) abschalten.
 
 ### `dvm shell aliases`
-Installiert bzw. aktualisiert den Alias-Block (Option `--quiet` für Cron/Skripte).
+Installiert bzw. aktualisiert den systemweiten Alias-Block (Option `--quiet` für Cron/Skripte, nutzt dann `sudo -n`).
 - **Was passiert:**
-  1. Legt `~/.bashrc` (immer) und `~/.zshrc` (nur wenn vorhanden bzw. zsh installiert) an, falls sie fehlen.
+  1. Schreibt den Block nach `/etc/bash.bashrc` und – falls `/etc/zsh` existiert – nach `/etc/zsh/zshrc` (Datei wird bei Bedarf angelegt). Als normaler Nutzer wird dafür `sudo` verwendet und ggf. nach dem Passwort gefragt; mit `--quiet` wird `sudo -n` genutzt und bei fehlenden Rechten auf die Benutzer-rc-Dateien ausgewichen.
   2. Ersetzt einen vorhandenen Block in-place (Formatänderungen kommen so an), sonst wird er angehängt.
-  3. Löscht einen gesetzten Opt-out-Marker `~/.config/dvm/aliases_disabled`.
-- **Aktivieren:** `source ~/.bashrc` bzw. `source ~/.zshrc` oder neue Shell öffnen.
+  3. Löscht gesetzte Opt-out-Marker `/etc/dvm/aliases_disabled` und `~/.config/dvm/aliases_disabled`.
+- **Fallback ohne Root-/sudo-Rechte:** Block nur in `~/.bashrc` (immer) und `~/.zshrc` (nur wenn vorhanden bzw. zsh installiert); es erscheint ein Hinweis.
+- **Aktivieren:** `source /etc/bash.bashrc` bzw. `source /etc/zsh/zshrc` oder neue Shell öffnen.
 
 ### `dvm shell aliases-remove`
-Entfernt den Block aus `~/.bashrc`/`~/.zshrc` und setzt `~/.config/dvm/aliases_disabled`, damit `dvm` ihn nicht automatisch wieder einträgt.
+Entfernt den Block systemweit (aus `/etc/bash.bashrc`/`/etc/zsh/zshrc`) und aus `~/.bashrc`/`~/.zshrc` und setzt `/etc/dvm/aliases_disabled` sowie `~/.config/dvm/aliases_disabled`, damit `dvm` ihn nicht automatisch wieder einträgt. Für die systemweiten Dateien wird ggf. nach dem sudo-Passwort gefragt.
 
 ### `dvm shell aliases-list`
 Zeigt eine Tabelle aller Aliase und Funktionen (Gruppe, Name, Befehl, Beschreibung). Die Liste wird aus den `#@`-Metadatenzeilen in `shell/dvm_aliases.sh` erzeugt; im Shell-Block selbst zeigt `dhelp` dieselben Zeilen gruppiert an.

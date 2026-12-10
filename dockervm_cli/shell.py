@@ -1,14 +1,18 @@
 """Verwaltung der dvm Shell-Aliase (bash/zsh).
 
 Der Alias-Code selbst liegt unter ``shell/dvm_aliases.sh`` im Git-Repo und wird
-beim Shell-Start gesourct. In ``~/.bashrc``/``~/.zshrc`` steht nur ein kleiner
-Block, der die Datei über ``/etc/dvm/repo_path`` findet. Dadurch aktualisiert
-``dvm update self`` die Aliase automatisch mit.
+beim Shell-Start gesourct. Systemweit steht in ``/etc/bash.bashrc`` bzw.
+``/etc/zsh/zshrc`` nur ein kleiner Block, der die Datei über
+``/etc/dvm/repo_path`` findet. Dadurch aktualisiert ``dvm update self`` die
+Aliase automatisch mit. Ohne Root-/sudo-Rechte wird der Block ersatzweise in
+``~/.bashrc``/``~/.zshrc`` eingetragen.
 """
 
 import os
 import pwd
 import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -20,10 +24,14 @@ from dockervm_cli.utils import console
 BLOCK_START = "# >>> dvm aliases >>>"
 BLOCK_END = "# <<< dvm aliases <<<"
 
+SYSTEM_BASHRC = Path("/etc/bash.bashrc")
+SYSTEM_ZSH_DIR = Path("/etc/zsh")
+SYSTEM_MARKER = Path("/etc/dvm/aliases_disabled")
+
 ALIAS_BLOCK = (
     BLOCK_START + "\n"
     "# Verwaltet von dvm (dvm shell aliases-remove zum Entfernen)\n"
-    "if [ -r /etc/dvm/repo_path ]; then\n"
+    'if [ -z "${DVM_NO_ALIASES-}" ] && [ -r /etc/dvm/repo_path ]; then\n'
     '    _dvm_alias_file="$(cat /etc/dvm/repo_path)/shell/dvm_aliases.sh"\n'
     '    [ -f "$_dvm_alias_file" ] && . "$_dvm_alias_file"\n'
     "    unset _dvm_alias_file\n"
@@ -87,6 +95,72 @@ def _rc_targets() -> list[Path]:
     return targets
 
 
+def _system_targets() -> list[Path]:
+    """Systemweite Dateien, in die der Block gehört."""
+    targets: list[Path] = []
+    if SYSTEM_BASHRC.exists():
+        targets.append(SYSTEM_BASHRC)
+    if SYSTEM_ZSH_DIR.is_dir():
+        targets.append(SYSTEM_ZSH_DIR / "zshrc")
+    return targets
+
+
+def _is_root() -> bool:
+    """Eigene Funktion, damit Tests sie patchen können."""
+    return os.geteuid() == 0
+
+
+def _marker_text() -> str:
+    return (
+        "Von 'dvm shell aliases-remove' erstellt.\n"
+        "'dvm shell aliases' richtet die Aliase wieder ein.\n"
+    )
+
+
+def _real_user_name() -> str:
+    user = os.environ.get("SUDO_USER")
+    if user and user != "root":
+        return user
+    try:
+        return pwd.getpwuid(os.geteuid()).pw_name
+    except KeyError:
+        return os.environ.get("USER", "Benutzer")
+
+
+def _write_system_file(path: Path, content: str, interactive: bool) -> bool:
+    """Schreibt eine systemweite Datei direkt (root) oder via sudo tee."""
+    if _is_root():
+        tmp_name: Optional[str] = None
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(
+                "w", dir=path.parent, delete=False, encoding="utf-8"
+            ) as tmp:
+                tmp_name = tmp.name
+                tmp.write(content)
+            os.chmod(tmp_name, 0o644)
+            os.replace(tmp_name, path)
+            return True
+        except OSError:
+            if tmp_name is not None:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+            return False
+    try:
+        result = subprocess.run(
+            ["sudo"] + ([] if interactive else ["-n"]) + ["tee", str(path)],
+            input=content,
+            text=True,
+            stdout=subprocess.DEVNULL,
+            stderr=(None if interactive else subprocess.DEVNULL),
+        )
+    except (FileNotFoundError, OSError):
+        return False
+    return result.returncode == 0
+
+
 def _apply_block(content: str) -> str:
     """Ersetzt einen vorhandenen Block oder hängt ihn an."""
     start = content.find(BLOCK_START)
@@ -139,18 +213,60 @@ def _read_text(path: Path) -> Optional[str]:
         raise
 
 
-def ensure_alias_block(quiet: bool = False, force: bool = False) -> list[str]:
-    """Schreibt/aktualisiert den Alias-Block in ~/.bashrc und ggf. ~/.zshrc."""
-    marker = _marker_path()
-    if marker.exists():
+def ensure_alias_block(
+    quiet: bool = False, force: bool = False, interactive: bool = False
+) -> list[str]:
+    """Schreibt/aktualisiert den Alias-Block systemweit (Fallback: Benutzer-rc)."""
+    user_marker = _marker_path()
+    if SYSTEM_MARKER.exists() or user_marker.exists():
         if not force:
             return []
         try:
-            marker.unlink()
+            user_marker.unlink()
         except OSError:
             pass
+        if _is_root():
+            try:
+                SYSTEM_MARKER.unlink()
+            except OSError:
+                pass
+        else:
+            try:
+                subprocess.run(
+                    ["sudo"]
+                    + ([] if interactive else ["-n"])
+                    + ["rm", "-f", str(SYSTEM_MARKER)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=(None if interactive else subprocess.DEVNULL),
+                )
+            except (FileNotFoundError, OSError):
+                pass
 
     changed: list[str] = []
+    targets = _system_targets()
+    system_ok = bool(targets)
+    for target in targets:
+        try:
+            old = _read_text(target)
+            if old is None:
+                old = ""
+            new = _apply_block(old)
+            if new == old and target.exists():
+                continue
+            if _write_system_file(target, new, interactive):
+                changed.append(str(target))
+            else:
+                system_ok = False
+        except OSError:
+            system_ok = False
+
+    if system_ok:
+        return changed
+
+    note = (
+        "[yellow]Systemweite Installation nicht möglich (keine Root-/sudo-Rechte) "
+        f"– Aliase nur für {_real_user_name()} eingetragen.[/yellow]"
+    )
     for target in _rc_targets():
         try:
             old = _read_text(target)
@@ -166,12 +282,36 @@ def ensure_alias_block(quiet: bool = False, force: bool = False) -> list[str]:
         except OSError as exc:
             if not quiet:
                 console.print(f"[yellow]⚠  Konnte {target} nicht anpassen: {exc}[/yellow]")
+    if not quiet:
+        console.print(note)
     return changed
 
 
-def remove_alias_block() -> list[str]:
-    """Entfernt den Block aus den rc-Dateien und setzt den Opt-out-Marker."""
+def _write_system_marker(interactive: bool) -> None:
+    try:
+        SYSTEM_MARKER.parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
+    _write_system_file(SYSTEM_MARKER, _marker_text(), interactive)
+
+
+def remove_alias_block(interactive: bool = True) -> list[str]:
+    """Entfernt den Block systemweit und aus den rc-Dateien, setzt Opt-out-Marker."""
     changed: list[str] = []
+
+    for target in _system_targets():
+        try:
+            old = _read_text(target)
+            if old is None or BLOCK_START not in old:
+                continue
+            new, removed = _strip_block(old)
+            if not removed:
+                continue
+            if _write_system_file(target, new, interactive):
+                changed.append(str(target))
+        except OSError as exc:
+            console.print(f"[yellow]⚠  Konnte {target} nicht anpassen: {exc}[/yellow]")
+
     for target in _rc_targets():
         try:
             old = _read_text(target)
@@ -186,44 +326,45 @@ def remove_alias_block() -> list[str]:
         except OSError as exc:
             console.print(f"[yellow]⚠  Konnte {target} nicht anpassen: {exc}[/yellow]")
 
+    _write_system_marker(interactive)
+
     marker = _marker_path()
     try:
         marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text(
-            "Von 'dvm shell aliases-remove' erstellt.\n"
-            "'dvm shell aliases' richtet die Aliase wieder ein.\n",
-            encoding="utf-8",
-        )
+        marker.write_text(_marker_text(), encoding="utf-8")
         _chown_back(marker)
     except OSError:
         pass
     return changed
 
 
+def _has_block(path: Path) -> bool:
+    try:
+        return BLOCK_START in path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
 def auto_ensure_alias_block() -> None:
     """Leise Variante für den CLI-Start: blockt nie und ist billig."""
     try:
-        if _marker_path().exists():
+        if SYSTEM_MARKER.exists() or _marker_path().exists():
             return
-        targets = _rc_targets()
-        if targets:
-            up_to_date = True
-            for target in targets:
-                try:
-                    if BLOCK_START not in target.read_text(encoding="utf-8"):
-                        up_to_date = False
-                        break
-                except (OSError, UnicodeDecodeError):
-                    up_to_date = False
-                    break
-            if up_to_date:
+        system_targets = _system_targets()
+        if system_targets and all(
+            target.exists() and _has_block(target) for target in system_targets
+        ):
+            return
+        if not _is_root():
+            user_targets = _rc_targets()
+            if user_targets and all(_has_block(target) for target in user_targets):
                 return
-        changed = ensure_alias_block(quiet=True)
+        changed = ensure_alias_block(quiet=True, interactive=False)
         if changed:
             names = ", ".join(_short_path(f) for f in changed)
             console.print(
                 f"[dim]dvm Aliase in {names} eingetragen – neue Shell öffnen oder "
-                "'source ~/.bashrc'[/dim]"
+                "'source /etc/bash.bashrc'[/dim]"
             )
     except Exception:
         pass
@@ -318,8 +459,8 @@ def load_aliases(path: Optional[Path] = None) -> list[tuple[str, str, str, str]]
 def install_aliases(
     quiet: bool = typer.Option(False, "--quiet", help="Nur Fehler ausgeben."),
 ):
-    """Aliase installieren bzw. aktualisieren (~/.bashrc, ~/.zshrc)."""
-    changed = ensure_alias_block(force=True, quiet=quiet)
+    """Aliase systemweit installieren bzw. aktualisieren."""
+    changed = ensure_alias_block(force=True, quiet=quiet, interactive=not quiet)
     if not changed:
         if not quiet:
             console.print("[green]✔  Shell-Aliase sind bereits aktuell.[/green]")
@@ -329,8 +470,9 @@ def install_aliases(
         for path in changed:
             console.print(f"   [cyan]{_short_path(path)}[/cyan]")
         console.print(
-            "[dim]Aktivieren mit 'source ~/.bashrc' bzw. 'source ~/.zshrc' "
-            "oder durch Öffnen einer neuen Shell.[/dim]"
+            "[dim]Der Block liegt systemweit in /etc/bash.bashrc bzw. "
+            "/etc/zsh/zshrc. Aktivieren mit 'source /etc/bash.bashrc' oder durch "
+            "Öffnen einer neuen Shell.[/dim]"
         )
 
 
@@ -346,8 +488,8 @@ def remove_aliases():
     else:
         console.print("[yellow]Kein Alias-Block gefunden – nichts zu entfernen.[/yellow]")
     console.print(
-        f"[dim]Opt-out gesetzt: {_short_path(str(marker))} – mit "
-        "'dvm shell aliases' wieder aktivierbar.[/dim]"
+        f"[dim]Opt-out gesetzt: {_short_path(str(marker))} und "
+        f"{SYSTEM_MARKER} – mit 'dvm shell aliases' wieder aktivierbar.[/dim]"
     )
 
 
