@@ -2,11 +2,19 @@ import typer
 import subprocess
 import os
 import sys
+import shlex
+import shutil
+import json
+import re
+import hashlib
+import tempfile
+import urllib.request
+import urllib.error
 import questionary
 from typing import Optional
 from dockervm_cli.utils import print_status, print_error, print_success, run_command
 
-app = typer.Typer(help="Verwaltung der NVIDIA GPU Einstellungen.")
+app = typer.Typer(help="Verwaltung der GPU Einstellungen (NVIDIA & AMD).")
 
 @app.command("check")
 def check():
@@ -205,4 +213,246 @@ def toggle_update_hold():
                 print_success("Die Treiber wurden erfolgreich gesperrt und werden bei zukünftigen Updates (auch manuell) ignoriert.")
             else:
                 print_error("Fehler beim Setzen der Sperre.")
+
+
+# --------------------------------------------------------------------------
+# AMD: amdgpu_top (https://github.com/Umio-Yasuno/amdgpu_top)
+# --------------------------------------------------------------------------
+
+AMDG_TOP_RELEASE_API = "https://api.github.com/repos/Umio-Yasuno/amdgpu_top/releases/latest"
+AMDG_TOP_ARCHES = ("amd64", "arm64")
+
+
+def _amd_gpu_present() -> bool:
+    """Prüft per lspci, ob eine AMD GPU im System vorhanden ist."""
+    try:
+        result = subprocess.run(["lspci"], capture_output=True, text=True)
+    except Exception:
+        return False
+
+    if result.returncode != 0:
+        return False
+
+    gpu_pattern = re.compile(r"(VGA|Display|3D)", re.IGNORECASE)
+    amd_pattern = re.compile(r"(AMD|ATI|Advanced Micro Devices)", re.IGNORECASE)
+    for line in result.stdout.splitlines():
+        if gpu_pattern.search(line) and amd_pattern.search(line):
+            return True
+    return False
+
+
+def _amdgpu_top_installed_version() -> Optional[str]:
+    """Liefert die installierte amdgpu-top Version (z.B. '0.11.5-1') oder None."""
+    try:
+        result = subprocess.run(
+            ["dpkg-query", "-W", "-f=${db:Status-Abbrev}|${Version}", "amdgpu-top"],
+            capture_output=True,
+            text=True,
+        )
+    except Exception:
+        return None
+
+    if result.returncode != 0:
+        return None
+
+    # Nur wirklich installierte Pakete ("ii"), nicht entfernte mit Restkonfiguration ("rc")
+    status, _, version = result.stdout.strip().partition("|")
+    if not status.startswith("ii"):
+        return None
+    return version.strip() or None
+
+
+def _fetch_latest_release() -> dict:
+    """Holt das neueste amdgpu_top Release von der GitHub API."""
+    request = urllib.request.Request(
+        AMDG_TOP_RELEASE_API,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "dvm-cli",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code == 403:
+            print_error("GitHub API verweigert den Zugriff (HTTP 403, evtl. Rate-Limit erreicht). Bitte später erneut versuchen.")
+        else:
+            print_error(f"GitHub Release konnte nicht abgerufen werden (HTTP {e.code}).")
+        raise typer.Exit(code=1)
+    except urllib.error.URLError as e:
+        print_error(f"Verbindung zu GitHub fehlgeschlagen: {e.reason}")
+        raise typer.Exit(code=1)
+    except ValueError as e:
+        print_error(f"Antwort der GitHub API konnte nicht gelesen werden: {e}")
+        raise typer.Exit(code=1)
+
+
+def _select_asset(release: dict, arch: str, gui: bool) -> dict:
+    """Wählt das passende .deb-Asset (GUI oder ohne GUI) für die Architektur aus."""
+    if arch not in AMDG_TOP_ARCHES:
+        print_error(f"Nicht unterstützte Architektur: {arch} (unterstützt werden amd64 und arm64).")
+        raise typer.Exit(code=1)
+
+    if gui:
+        pattern = re.compile(r"^amdgpu-top_[0-9][0-9.]*-[0-9]+_" + re.escape(arch) + r"\.deb$")
+    else:
+        pattern = re.compile(r"^amdgpu-top_without_gui_[0-9][0-9.]*-[0-9]+_" + re.escape(arch) + r"\.deb$")
+
+    assets = release.get("assets") or []
+    matches = [asset for asset in assets if pattern.match(asset.get("name") or "")]
+
+    if len(matches) != 1:
+        variante = "mit GUI" if gui else "ohne GUI"
+        print_error(f"Kein eindeutiges amdgpu_top Paket ({variante}, {arch}) im Release gefunden ({len(matches)} Treffer).")
+        raise typer.Exit(code=1)
+
+    return matches[0]
+
+
+def _deb_arch() -> str:
+    """Ermittelt die Debian-Architektur (amd64/arm64)."""
+    try:
+        result = subprocess.run(["dpkg", "--print-architecture"], capture_output=True, text=True)
+    except Exception as e:
+        print_error(f"Architektur konnte nicht ermittelt werden: {e}")
+        raise typer.Exit(code=1)
+
+    arch = result.stdout.strip()
+    if result.returncode != 0 or arch not in AMDG_TOP_ARCHES:
+        print_error(f"Nicht unterstützte Architektur: {arch or 'unbekannt'} (unterstützt werden amd64 und arm64).")
+        raise typer.Exit(code=1)
+    return arch
+
+
+def _sha256_of(path: str) -> str:
+    """Berechnet die SHA256-Prüfsumme einer Datei."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _download_asset(asset: dict, target_dir: str) -> str:
+    """Lädt ein Release-Asset in target_dir und liefert den lokalen Pfad zurück."""
+    name = asset.get("name") or "amdgpu-top.deb"
+    url = asset.get("browser_download_url")
+    if not url:
+        print_error("Release-Asset enthält keine Download-URL.")
+        raise typer.Exit(code=1)
+
+    target = os.path.join(target_dir, name)
+    size = asset.get("size")
+    size_hint = f", ca. {size / 1024:.0f} KB" if isinstance(size, int) else ""
+    print_status(f"Lade {name} herunter{size_hint}...")
+
+    try:
+        with urllib.request.urlopen(url, timeout=120) as response, open(target, "wb") as fh:
+            shutil.copyfileobj(response, fh)
+    except Exception as e:
+        print_error(f"Download fehlgeschlagen: {e}")
+        raise typer.Exit(code=1)
+
+    return target
+
+
+@app.command("amd-install")
+def install_amdgpu_top(
+    gui: bool = typer.Option(False, "--gui", help="Variante mit GUI installieren (zieht GUI-Bibliotheken nach)"),
+    force: bool = typer.Option(False, "--force", help="Auch neu installieren, wenn die Version aktuell ist"),
+):
+    """Installiert oder aktualisiert amdgpu_top (AMD GPU Monitor) aus dem offiziellen GitHub-Release."""
+    if not _amd_gpu_present():
+        print_status("[yellow]Keine AMD GPU erkannt.[/yellow]")
+        if not questionary.confirm("Trotzdem installieren?", default=False).ask():
+            print_error("Installation abgebrochen.")
+            return
+
+    release = _fetch_latest_release()
+    tag = (release.get("tag_name") or "").strip()
+    version = tag[1:] if tag.startswith("v") else tag
+    if not version:
+        print_error("Das Release enthält keine gültige Versionsnummer.")
+        raise typer.Exit(code=1)
+
+    installed = _amdgpu_top_installed_version()
+    if not force and installed and (installed == version or installed.startswith(version + "-")):
+        print_success(f"amdgpu_top {version} ist bereits aktuell.")
+        return
+
+    arch = _deb_arch()
+    asset = _select_asset(release, arch, gui)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        path = _download_asset(asset, tmpdir)
+
+        digest = asset.get("digest") or ""
+        if digest.startswith("sha256:"):
+            expected = digest.split(":", 1)[1].strip().lower()
+            actual = _sha256_of(path)
+            if actual != expected:
+                print_error("Prüfsumme (SHA256) stimmt nicht überein. Installation abgebrochen.")
+                raise typer.Exit(code=1)
+            print_success("Prüfsumme (SHA256) verifiziert.")
+        else:
+            print_status("[yellow]Keine Prüfsumme verfügbar.[/yellow]")
+
+        print_status(f"Installiere amdgpu_top {version} (Architektur: {arch}, GUI: {'ja' if gui else 'nein'})...")
+        if not run_command(f"sudo apt install -y {shlex.quote(path)}", desc=f"Installiere amdgpu_top {version} ..."):
+            print_error("Installation von amdgpu_top fehlgeschlagen.")
+            raise typer.Exit(code=1)
+
+    print_success(f"amdgpu_top {version} wurde installiert.")
+    print_status("Starten mit: dvm gpu amd-top  (oder direkt: amdgpu_top, amdgpu_top --smi)")
+    print_status("Updates: 'dvm gpu amd-install' erneut ausführen.")
+
+
+@app.command("amd-top")
+def run_amdgpu_top(smi: bool = typer.Option(False, "--smi", help="Einfache Übersicht wie nvidia-smi")):
+    """Startet amdgpu_top (TUI) zur Überwachung der AMD GPU."""
+    if shutil.which("amdgpu_top") is None:
+        print_status("[yellow]amdgpu_top ist nicht installiert.[/yellow]")
+        if questionary.confirm("amdgpu_top ist nicht installiert. Jetzt installieren?", default=True).ask():
+            install_amdgpu_top(gui=False, force=False)
+        else:
+            return
+
+        if shutil.which("amdgpu_top") is None:
+            print_error("amdgpu_top ist weiterhin nicht verfügbar.")
+            raise typer.Exit(code=1)
+
+    cmd = ["amdgpu_top"] + (["--smi"] if smi else [])
+    print_status("Starte amdgpu_top ... (Beenden mit 'q' oder Strg+C)")
+    try:
+        result = subprocess.run(cmd)
+    except KeyboardInterrupt:
+        return
+    except FileNotFoundError:
+        print_error("amdgpu_top wurde nicht gefunden.")
+        raise typer.Exit(code=1)
+
+    if result.returncode != 0:
+        print_status("[yellow]amdgpu_top wurde mit Fehler beendet. Einige Werte benötigen evtl. Root-Rechte.[/yellow]")
+        print("Versuche: sudo amdgpu_top")
+
+
+@app.command("amd-uninstall")
+def uninstall_amdgpu_top():
+    """Entfernt amdgpu_top (AMD GPU Monitor) vom System."""
+    installed = _amdgpu_top_installed_version()
+    if not installed:
+        print_status("amdgpu_top ist nicht installiert.")
+        return
+
+    print_status(f"Installierte Version: {installed}")
+    if not questionary.confirm("amdgpu_top wirklich entfernen?", default=False).ask():
+        print_error("Deinstallation abgebrochen.")
+        return
+
+    if not run_command("sudo apt remove -y amdgpu-top", desc="Entferne amdgpu_top ..."):
+        print_error("Deinstallation von amdgpu_top fehlgeschlagen.")
+        raise typer.Exit(code=1)
+
+    print_success("amdgpu_top wurde entfernt.")
 

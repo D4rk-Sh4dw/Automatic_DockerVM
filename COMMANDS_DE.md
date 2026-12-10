@@ -203,6 +203,26 @@ Sperrt oder entsperrt manuelle Updates für NVIDIA- und CUDA-Treiberpakete.
   2. Setzt den Status der Pakete über `apt-mark` auf "hold" (gesperrt) oder "unhold" (entsperrt).
 - **Warum:** Nützlich als direkte Handbremse, um bei Treiberarbeiten Updates manuell zu blockieren. Im Gegensatz zur Blacklist greift dies direkt bei allen manuellen `apt` Aufrufen.
 
+### `dvm gpu amd-install`
+Installiert oder aktualisiert `amdgpu_top` (AMD GPU Monitor) aus dem offiziellen GitHub-Release.
+- **Optionen:**
+  - `--gui` — installiert die Variante mit GUI (zieht zusätzliche GUI-Bibliotheken nach). Standard ist die Variante ohne GUI für Server.
+  - `--force` — installiert auch dann neu, wenn die erkannte Version bereits aktuell ist.
+- **Was passiert:**
+  1. Prüft per `lspci`, ob eine AMD GPU vorhanden ist (sonst wird nachgefragt).
+  2. Fragt das neueste Release über die GitHub API ab (Architektur wird automatisch erkannt: `amd64`/`arm64`).
+  3. Lädt das passende `.deb`-Paket herunter, prüft – falls von GitHub geliefert – die SHA256-Prüfsumme und installiert es via `apt` (Abhängigkeiten werden automatisch aufgelöst).
+- **Update:** Einfach `dvm gpu amd-install` erneut ausführen.
+
+### `dvm gpu amd-top`
+Startet `amdgpu_top` (TUI) zur Überwachung der AMD GPU (Auslastung, VRAM, Temperatur, Prozesse).
+- **Optionen:**
+  - `--smi` — einfache Übersicht im Stil von `nvidia-smi`.
+- **Was passiert:** Ist `amdgpu_top` nicht installiert, wird die Installation angeboten. Anschließend wird die TUI gestartet (Beenden mit `q`). Benötigen einzelne Werte Root-Rechte, hilft `sudo amdgpu_top`.
+
+### `dvm gpu amd-uninstall`
+Entfernt `amdgpu_top` (`sudo apt remove -y amdgpu-top`) nach einer Rückfrage. Ist das Paket nicht installiert, wird nur ein Hinweis ausgegeben.
+
 ---
 
 ## 💾 Laufwerke (`dvm disk`)

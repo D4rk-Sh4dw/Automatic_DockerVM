@@ -81,6 +81,9 @@ def list_commands():
     table.add_row("", "dvm gpu setup-docker", "Docker für GPU konfigurieren")
     table.add_row("", "dvm gpu setup-persistence", "GPU Persistence Mode (Autostart) aktivieren")
     table.add_row("", "dvm gpu toggle-hold", "NVIDIA Treiber Updates sperren/entsperren (Hold)")
+    table.add_row("", "dvm gpu amd-install", "amdgpu_top (AMD GPU Monitor) installieren/aktualisieren")
+    table.add_row("", "dvm gpu amd-top", "AMD GPU Auslastung live anzeigen (amdgpu_top)")
+    table.add_row("", "dvm gpu amd-uninstall", "amdgpu_top entfernen")
     table.add_section()
     
     # Disk
@@ -201,6 +204,15 @@ def _build_menu():
             ("NVIDIA Treiber Updates sperren/entsperren (Hold)",
              "apt-mark hold für NVIDIA-/CUDA-Pakete umschalten.",
              gpu.toggle_update_hold),
+            ("AMD: amdgpu_top installieren/aktualisieren",
+             "Installiert den AMD GPU Monitor aus dem offiziellen GitHub-Release (ohne GUI).",
+             lambda: gpu.install_amdgpu_top(gui=False, force=False)),
+            ("AMD: GPU-Monitor starten",
+             "Startet amdgpu_top (TUI) für Auslastung, VRAM, Temperatur und Prozesse.",
+             lambda: gpu.run_amdgpu_top(smi=False)),
+            ("AMD: amdgpu_top entfernen",
+             "Deinstalliert amdgpu_top.",
+             gpu.uninstall_amdgpu_top),
         ],
         "Laufwerke": [
             ("Festplatte formatieren & einbinden",

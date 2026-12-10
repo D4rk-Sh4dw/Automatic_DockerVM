@@ -7,7 +7,7 @@ Ein modernes Python-basiertes CLI-Tool zur Verwaltung Ihrer Docker-VM, das die a
 *   **System Updates**: Automatische (unattended-upgrades) und manuelle Updates inkl. E-Mail-Benachrichtigungen.
 *   **Container Management**: Installation von Dockhand, Lazydocker, Container-Templates (z.B. Unifi) und DNS-Server (AdGuard).
 *   **Netzwerk**: Konfiguration von Statischen IPs (Netplan), IPVLANs und Netbird VPN Client.
-*   **GPU Management**: Automatische Treiber-Installation, Docker-GPU-Setup, Persistence Mode und Update-Sperren (Hold).
+*   **GPU Management**: Automatische Treiber-Installation, Docker-GPU-Setup, Persistence Mode, Update-Sperren (Hold) sowie `amdgpu_top` (AMD GPU Monitor) Installation und Live-Anzeige.
 *   **Laufwerke (Disk)**: Einbinden von Festplatten/Netzlaufwerken (ext4, CIFS/SMB, NFS), Speicher erweitern (growpart) und Docker-Speicherort verschieben.
 *   **Sicherheit**: Integrierte Update-Blacklist zum Schutz von NVIDIA-Treibern oder eigenen Systemkomponenten.
 
