@@ -3,7 +3,8 @@ import typer
 from typing import Optional
 from dockervm_cli.utils import console
 
-from dockervm_cli.commands import update, install, network, gpu, disk
+from dockervm_cli import shell
+from dockervm_cli.commands import update, install, network, gpu, disk, container
 
 app = typer.Typer(
     name="dvm",
@@ -17,6 +18,21 @@ app.add_typer(install.app, name="install")
 app.add_typer(network.app, name="network")
 app.add_typer(gpu.app, name="gpu")
 app.add_typer(disk.app, name="disk")
+app.add_typer(shell.app, name="shell")
+
+@app.command("ps")
+def ps(
+    term: Optional[str] = typer.Argument(
+        None, help="Suchbegriff (Name, Image oder Compose-Projekt)."
+    ),
+    all_containers: bool = typer.Option(
+        True, "--all/--running", "-a/-r", help="Auch gestoppte Container anzeigen (--running: nur laufende)."
+    ),
+):
+    """
+    Interaktiver Container-Browser (Suchen, Logs, Statistiken, Compose-Aktionen).
+    """
+    container.ps_command(term=term, all_containers=all_containers)
 
 @app.command("commands")
 def list_commands():
@@ -78,7 +94,17 @@ def list_commands():
     table.add_row("", "dvm disk usage", "Speicherplatz analysieren (gdu)")
     table.add_row("", "dvm disk docker-prune-cron", "Automatisches Docker Image Prune (Cron) konfigurieren")
     table.add_section()
-    
+
+    # Container
+    table.add_row("Container", "dvm ps [begriff]", "Interaktiver Container-Browser (Logs, Stats, Compose)")
+    table.add_section()
+
+    # Shell
+    table.add_row("Shell", "dvm shell aliases", "Shell-Aliase (bash/zsh) installieren/aktualisieren")
+    table.add_row("", "dvm shell aliases-remove", "Shell-Aliase entfernen (Opt-out)")
+    table.add_row("", "dvm shell aliases-list", "Alle Shell-Aliase anzeigen")
+    table.add_section()
+
     # Misc
     table.add_row("Sonstiges", "dvm update self", "Dieses CLI-Tool aktualisieren")
     table.add_row("", "dvm commands", "Diese Liste anzeigen")
@@ -205,6 +231,11 @@ def _build_menu():
              "Regelmäßiges 'docker image prune' per Cron einrichten.",
              disk.docker_prune_cron),
         ],
+        "Container": [
+            ("Container-Browser",
+             "Container suchen, Logs/Statistiken ansehen und Compose-Aktionen ausführen.",
+             container.ps_command),
+        ],
         "Sonstiges": [
             ("Befehlsübersicht anzeigen",
              "Zeigt die komplette Tabelle aller verfügbaren CLI-Befehle.",
@@ -212,6 +243,12 @@ def _build_menu():
             ("CLI aktualisieren",
              "dvm selbst auf die neueste Version aus dem Git-Repo bringen.",
              update.update_self),
+            ("Shell-Aliase installieren/aktualisieren",
+             "Trägt den Alias-Block in ~/.bashrc und ~/.zshrc ein.",
+             lambda: shell.install_aliases(False)),
+            ("Shell-Aliase anzeigen",
+             "Zeigt alle Aliase und Funktionen des Shell-Blocks.",
+             shell.list_aliases),
         ],
     }
 
@@ -322,7 +359,12 @@ def main(
     if version:
         console.print("DockerVM CLI Version: [bold cyan]0.2.0[/bold cyan] (Befehl: dvm)")
         raise typer.Exit()
-    
+
+    # Shell-Aliase aktuell halten (leise, blockiert nie).
+    # Das 'shell'-Subkommando verwaltet den Block selbst.
+    if ctx.invoked_subcommand != "shell":
+        shell.auto_ensure_alias_block()
+
     if ctx.invoked_subcommand is None:
         run_interactive_menu()
 

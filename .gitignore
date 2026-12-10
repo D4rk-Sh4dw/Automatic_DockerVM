@@ -10,6 +10,8 @@
 !README.md
 !.gitignore
 !COMMANDS_DE.md
+!/shell/
+!/shell/**
 # Python cruft (just in case)
 __pycache__/
 *.pyc

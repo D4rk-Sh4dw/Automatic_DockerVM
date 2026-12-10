@@ -237,6 +237,10 @@ def install_zsh():
     console.print("   Falls nicht, tippe: [bold]p10k configure[/bold]")
     console.print("3. Viel Spaß mit deiner neuen Shell! 🚀")
 
+    # Oh My Zsh ersetzt ~/.zshrc -> dvm-Alias-Block danach neu eintragen
+    from dockervm_cli.shell import ensure_alias_block
+    ensure_alias_block()
+
 
 @app.command("container")
 def install_container():

@@ -58,6 +58,42 @@ dvm disk mount              # Beispiel: neue Festplatte einbinden
 Eine ausführliche Erklärung aller Befehle findet ihr hier:
 https://github.com/D4rk-Sh4dw/Automatic_DockerVM/blob/main/COMMANDS_DE.md
 
+## Shell-Aliase
+
+`setup.sh` trägt beim Installieren einen kleinen Block (`# >>> dvm aliases >>>`) in
+`~/.bashrc` und – falls vorhanden – `~/.zshrc` ein. Der Block sourct
+`shell/dvm_aliases.sh` aus dem Git-Repo (Pfad über `/etc/dvm/repo_path`), deshalb
+bringt `dvm update self` die Aliase automatisch mit auf den neuesten Stand – eine
+neue Shell genügt.
+
+Verfügbar sind u.a. `dcd` / `dcu` / `dcud` / `dcupdate` (Docker Compose), `dps` /
+`dpsa` / `dimg` / `dst` / `dprune` (Docker), `hs` (History durchsuchen), `ds`
+(`docker ps` filtern), `dl` (Logs), `dex` (Shell im Container), `dip` (IP),
+`dcdir` (in das Compose-Verzeichnis wechseln), `dpsi` (`dvm ps`) und `dvmu`
+(`dvm update self`). Eine Übersicht zeigt `dhelp` bzw. `dvm shell aliases-list`.
+
+*   Eigene Aliase gehören in `~/.dvm_aliases.local` (wird am Ende geladen und von
+    dvm nie überschrieben).
+*   Entfernen: `dvm shell aliases-remove` (setzt `~/.config/dvm/aliases_disabled`,
+    damit der Block nicht automatisch wiederkehrt). Wieder aktivieren:
+    `dvm shell aliases`.
+*   Hinweis: `cc` ist nur in interaktiven Shells ein Alias für `clear` und
+    überdeckt dort einen eventuell vorhandenen C-Compiler-Alias.
+
+## Container-Browser (`dvm ps`)
+
+```bash
+dvm ps            # alle Container, interaktiv
+dvm ps strom      # nur Treffer (Name, Image, Compose-Projekt)
+dvm ps -a --all   # Standard: auch gestoppte Container
+```
+
+Zeigt eine Tabelle mit Status, Image, CPU/RAM, Ports sowie Compose-Projekt und
+-pfad. Nach der Auswahl eines Containers gibt es eine Detailansicht (Status,
+Netzwerke, Mounts, Compose-Infos, letzte Logzeilen) und ein Aktionsmenü: Logs
+(statisch/live), Shell, Start/Stop/Restart, Compose-Aktionen (pull + up -d,
+force-recreate, down), Compose-Datei ansehen/bearbeiten, Inspect-JSON.
+
 ## Fehlerbehebung (Troubleshooting)
 
 ### Befehle fehlen (z.B. nach einem Update)

@@ -289,6 +289,68 @@ Richtet einen automatischen Cronjob zur regelmäßigen Bereinigung von Docker (i
 
 ---
 
+## 🐳 Container (`dvm ps`)
+
+### `dvm ps [term]`
+Interaktiver Container-Browser (optional mit Suchbegriff).
+- **Was passiert:**
+  1. Liest alle Container (`docker ps -a --format '{{json .}}'`), ergänzt Details per `docker inspect` und für laufende Container `docker stats --no-stream`.
+  2. Filtert – falls `term` angegeben – case-insensitiv nach Name, Image und Compose-Projekt und zeigt eine Tabelle (#, Name, Status, Image, CPU %, RAM, Ports, Compose-Projekt, Compose-Pfad).
+  3. Bei genau einem Treffer direkt die Detailansicht, sonst Auswahl per Menü.
+- **Detailansicht:** ID, Image, Status, Startzeit/Uptime, Restart-Anzahl, Health, Restart-Policy, Ports, Netzwerke inkl. IP, Mounts, Compose-Projekt/-Verzeichnis/-Datei/-Service, CPU/RAM/NET I/O/BLOCK I/O sowie die letzten 15 Logzeilen.
+- **Aktionen:** Logs (letzte 200 Zeilen bzw. live), Shell im Container (bash, sonst sh), Neustarten, Stoppen, Starten, Compose-Stack aktualisieren (`pull` + `up -d`), neu erstellen (`up -d --force-recreate`), stoppen (`down`), `docker-compose.yml` anzeigen (YAML) oder bearbeiten (`$EDITOR` bzw. nano), Hinweis für `cd <Compose-Verzeichnis>`, Inspect-JSON.
+- **Hinweis:** `--all/-a` ist standardmäßig aktiv (auch gestoppte Container). Docker wird ohne `sudo` verwendet, falls der Benutzer es darf, sonst mit `sudo docker`.
+
+---
+
+## 🐚 Shell-Aliase (`dvm shell`)
+
+Die Aliase selbst liegen in `shell/dvm_aliases.sh` im Git-Repo. In `~/.bashrc` und (falls vorhanden) `~/.zshrc` steht nur ein Block (`# >>> dvm aliases >>>`), der die Datei über `/etc/dvm/repo_path` einbindet. Dadurch sorgt `dvm update self` automatisch für aktuelle Aliase. Eigene Aliase gehören in `~/.dvm_aliases.local`.
+
+### `dvm shell aliases`
+Installiert bzw. aktualisiert den Alias-Block (Option `--quiet` für Cron/Skripte).
+- **Was passiert:**
+  1. Legt `~/.bashrc` (immer) und `~/.zshrc` (nur wenn vorhanden bzw. zsh installiert) an, falls sie fehlen.
+  2. Ersetzt einen vorhandenen Block in-place (Formatänderungen kommen so an), sonst wird er angehängt.
+  3. Löscht einen gesetzten Opt-out-Marker `~/.config/dvm/aliases_disabled`.
+- **Aktivieren:** `source ~/.bashrc` bzw. `source ~/.zshrc` oder neue Shell öffnen.
+
+### `dvm shell aliases-remove`
+Entfernt den Block aus `~/.bashrc`/`~/.zshrc` und setzt `~/.config/dvm/aliases_disabled`, damit `dvm` ihn nicht automatisch wieder einträgt.
+
+### `dvm shell aliases-list`
+Zeigt eine Tabelle aller Aliase und Funktionen (Gruppe, Name, Befehl, Beschreibung). Die Liste wird aus den `#@`-Metadatenzeilen in `shell/dvm_aliases.sh` erzeugt; im Shell-Block selbst zeigt `dhelp` dieselben Zeilen gruppiert an.
+
+### Alias-Tabelle
+
+| Name | Befehl | Beschreibung |
+| --- | --- | --- |
+| `dcd` | `docker compose down` | Compose-Stack stoppen |
+| `dcu` | `docker compose up` | Compose-Stack starten |
+| `dcud` | `docker compose up -d` | Compose-Stack im Hintergrund starten |
+| `dcr` | `docker compose restart` | Compose-Stack neu starten |
+| `dcp` | `docker compose pull` | Compose-Images aktualisieren |
+| `dcps` | `docker compose ps` | Compose-Container anzeigen |
+| `dcl` | `docker compose logs -f --tail=100` | Compose-Logs live verfolgen |
+| `dcupdate` | `docker compose pull && docker compose up -d --remove-orphans` | Compose-Stack aktualisieren |
+| `dps` | `docker ps` | Laufende Container anzeigen |
+| `dpsa` | `docker ps -a` | Alle Container anzeigen |
+| `dimg` | `docker images` | Images anzeigen |
+| `dst` | `docker stats --no-stream` | Ressourcenverbrauch (einmalig) |
+| `dprune` | `docker system prune` | Ungenutzte Docker-Daten entfernen |
+| `dl <container>` | `docker logs -f --tail 200` | Logs eines Containers verfolgen |
+| `dex <container> [cmd]` | `docker exec -it` | Shell/Befehl im Container ausführen |
+| `dip <container>` | `docker inspect` (IPs) | IP-Adressen eines Containers |
+| `dcdir <container>` | `cd <compose working_dir>` | In das Compose-Verzeichnis wechseln |
+| `hs [begriff ...]` | `history | grep -i` (zsh: `fc -l 1`) | Shell-History durchsuchen |
+| `ds [begriff]` | `docker ps | awk` | `docker ps` nach Begriff filtern (Kopfzeile bleibt) |
+| `dpsi` | `dvm ps` | Interaktiver Container-Browser |
+| `dvmu` | `dvm update self` | dvm selbst aktualisieren |
+| `cc` | `clear` | Bildschirm leeren (nur interaktiv) |
+| `dhelp` | `dhelp` | Übersicht aller Aliase anzeigen |
+
+---
+
 ## ℹ️ Sonstiges
 
 ### `dvm commands`

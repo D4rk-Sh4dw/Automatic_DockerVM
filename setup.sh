@@ -95,7 +95,12 @@ exec dvm "\$@"
 EOF
 sudo chmod +x /usr/local/bin/dvm
 
+# 7. Install Shell Aliases (bash/zsh)
+echo "Installing shell aliases..."
+"${REPO_DIR}/.venv/bin/dvm" shell aliases || echo "Warnung: Aliase konnten nicht eingerichtet werden."
+
 echo ""
 echo "Installation complete! 🎉"
 echo "Repo path: $REPO_DIR"
 echo "You can now use the command: dvm (or dockervm)"
+echo "Shell-Aliase: 'source ~/.bashrc' (oder neue Shell öffnen) - Übersicht: dvm shell aliases-list"
